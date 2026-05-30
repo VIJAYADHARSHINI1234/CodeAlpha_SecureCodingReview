@@ -1,0 +1,172 @@
+# =========================================================
+# CodeAlpha Internship - Task 3
+# Secure Coding Review Project
+# =========================================================
+
+from flask import Flask, request
+import sqlite3
+import subprocess
+import logging
+import os
+
+app = Flask(__name__)
+
+# ---------------------------------------------------------
+# Secure Logging Configuration
+# ---------------------------------------------------------
+
+logging.basicConfig(
+    filename='security.log',
+    level=logging.ERROR,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
+
+# ---------------------------------------------------------
+# Database Initialization
+# ---------------------------------------------------------
+
+def init_db():
+
+    conn = sqlite3.connect('users.db')
+    cursor = conn.cursor()
+
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT,
+            password TEXT
+        )
+    ''')
+
+    # Demo user
+    cursor.execute('''
+        INSERT INTO users (username, password)
+        VALUES (?, ?)
+    ''', ('admin', 'admin123'))
+
+    conn.commit()
+    conn.close()
+
+# ---------------------------------------------------------
+# Home Page
+# ---------------------------------------------------------
+
+@app.route('/')
+def home():
+
+    return """
+    <h2>Secure Coding Review Demo</h2>
+
+    <h3>Login Test</h3>
+
+    <form action="/login" method="POST">
+        Username: <input type="text" name="username"><br><br>
+        Password: <input type="password" name="password"><br><br>
+        <input type="submit" value="Login">
+    </form>
+
+    <br>
+
+    <h3>Ping Test</h3>
+
+    <form action="/ping" method="GET">
+        IP Address: <input type="text" name="ip"><br><br>
+        <input type="submit" value="Ping">
+    </form>
+
+    <br>
+
+    <h3>Division Test</h3>
+
+    <form action="/divide" method="GET">
+        Number 1: <input type="text" name="a"><br><br>
+        Number 2: <input type="text" name="b"><br><br>
+        <input type="submit" value="Divide">
+    </form>
+    """
+
+# ---------------------------------------------------------
+# Secure Login Function
+# ---------------------------------------------------------
+
+@app.route('/login', methods=['POST'])
+def login():
+
+    username = request.form['username']
+    password = request.form['password']
+
+    conn = sqlite3.connect('users.db')
+    cursor = conn.cursor()
+
+    # Parameterized Query prevents SQL Injection
+    cursor.execute(
+        "SELECT * FROM users WHERE username=? AND password=?",
+        (username, password)
+    )
+
+    result = cursor.fetchone()
+
+    conn.close()
+
+    if result:
+        return "<h3>✅ Login Successful</h3>"
+
+    return "<h3>❌ Invalid Credentials</h3>"
+
+# ---------------------------------------------------------
+# Secure Ping Function
+# ---------------------------------------------------------
+
+@app.route('/ping', methods=['GET'])
+def ping():
+
+    ip = request.args.get('ip')
+
+    try:
+
+        # Safe command execution
+        subprocess.run(
+            ["ping", ip],
+            capture_output=True,
+            text=True
+        )
+
+        return f"<h3>✅ Ping executed for {ip}</h3>"
+
+    except Exception as e:
+
+        logging.error(str(e))
+
+        return "<h3>❌ Error executing ping</h3>"
+
+# ---------------------------------------------------------
+# Secure Error Handling Example
+# ---------------------------------------------------------
+
+@app.route('/divide')
+def divide():
+
+    try:
+
+        num1 = int(request.args.get('a'))
+        num2 = int(request.args.get('b'))
+
+        result = num1 / num2
+
+        return f"<h3>✅ Result: {result}</h3>"
+
+    except Exception as e:
+
+        logging.error(str(e))
+
+        return "<h3>❌ Invalid Input</h3>"
+
+# ---------------------------------------------------------
+# Main Function
+# ---------------------------------------------------------
+
+if __name__ == '__main__':
+
+    init_db()
+
+    app.run(debug=False)
